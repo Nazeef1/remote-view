@@ -1,0 +1,40 @@
+# Store side of arch2. STORE_IP / STORE_PASS are set by start.ps1.
+# Listens on the Tailscale address only, so nothing is open on the Wi-Fi.
+app:
+  modules: [api, ws, rtsp, webrtc, mp4]   # exec, echo and ffmpeg left out on purpose
+api:
+  listen: "${STORE_IP}:1984"
+  username: ops
+  password: "${STORE_PASS}"
+  local_auth: true
+  static_dir: www
+  allow_paths: ["/", "/api/ws"]           # no config or stream-editing pages
+rtsp:
+  listen: ""                              # we only read RTSP, never serve it
+webrtc:
+  listen: "${STORE_IP}:8555"
+  ice_servers: []                         # Tailscale already makes the path
+  filters:
+    loopback: true                        # only matters for local tests
+log:
+  level: info
+  api: trace                              # test mode sends its measurements as requests, run_test.mjs reads them here
+# Real store: rtsp://USER:PASS@DVR-IP:554/cam/realmonitor?channel=1&subtype=1 (Dahua, subtype=1 = substream)
+streams:
+  ch01: rtsp://127.0.0.1:8554/ch01
+  ch02: rtsp://127.0.0.1:8554/ch02
+  ch03: rtsp://127.0.0.1:8554/ch03
+  ch04: rtsp://127.0.0.1:8554/ch04
+  ch05: rtsp://127.0.0.1:8554/ch05
+  ch06: rtsp://127.0.0.1:8554/ch06
+  ch07: rtsp://127.0.0.1:8554/ch07
+  ch08: rtsp://127.0.0.1:8554/ch08
+  ch09: rtsp://127.0.0.1:8554/ch09
+  ch10: rtsp://127.0.0.1:8554/ch10
+  ch11: rtsp://127.0.0.1:8554/ch11
+  ch12: rtsp://127.0.0.1:8554/ch12
+  ch13: rtsp://127.0.0.1:8554/ch13
+  ch14: rtsp://127.0.0.1:8554/ch14
+  ch15: rtsp://127.0.0.1:8554/ch15
+  ch16: rtsp://127.0.0.1:8554/ch16
+  webcam: rtsp://127.0.0.1:8554/webcam

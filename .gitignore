@@ -1,0 +1,9 @@
+# programs, clips, password, logs
+store/bin/
+store/media/
+store/store.env
+store/logs/
+test-media/*.mp4
+**/.env
+store/www/control.json
+lab-notebook/results/**/*.jpg

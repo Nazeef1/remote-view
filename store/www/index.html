@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Store A live</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14171a;color:#e8eaec;font:14px "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 12px;background:#1e2327}
+header b{font-size:15px}a{color:#cfd6db;text-decoration:none;padding:3px 9px;border:1px solid #46505a;border-radius:4px}a.on{background:#1f9d74;border-color:#1f9d74;color:#fff}
+#msg{display:none;width:100%;padding:6px 10px;border-radius:4px;background:#1f5f8b;color:#fff;font-size:17px}
+#sum{font-variant-numeric:tabular-nums;color:#b9c2c9}#clock{margin-left:auto;font:600 20px Consolas,monospace}
+#grid{flex:1;min-height:0;display:grid;gap:4px;padding:4px}.tile{position:relative;background:#000;min-height:0;overflow:hidden;cursor:pointer}
+.tile video{width:100%!important;height:100%!important;object-fit:contain;display:block}.tile span{position:absolute;left:0;bottom:0;padding:2px 7px;background:#000a;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+.tile.bad span{background:#b3372f}.tile.full{position:fixed;inset:0;z-index:9}
+</style></head><body>
+<header><b>Store A</b><nav id="nav"></nav><span id="sum">connecting…</span><span id="clock"></span><div id="msg"></div></header><div id="grid"></div>
+<script type="module">
+import {VideoRTC} from './video-rtc.js';
+customElements.define('cam-view', class extends VideoRTC{});
+const q=new URLSearchParams(location.search), src=q.get('src'), n=Math.min(16,Math.max(1,+q.get('n')||4)), mode=q.get('mode')||'webrtc', test=q.has('test');
+const names=src?src.split(','):Array.from({length:n},(_,i)=>'ch'+String(i+1).padStart(2,'0'));
+nav.innerHTML=[['?n=4','4'],['?n=8','8'],['?n=16','16'],['?src=webcam','Webcam']].map(([h,t])=>`<a href="${h}" class="${(src?'?src='+src:'?n='+n)===h?'on':''}">${t}</a>`).join(' ');
+let tiles=[];
+function show(names){ // replace the tiles on the page
+ for(const t of tiles){t.d.remove();clearTimeout(t.v.reconnectTID);t.v.ondisconnect()}
+ const cols=Math.max(1,Math.ceil(Math.sqrt(names.length))); grid.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`; grid.style.gridAutoRows='minmax(0,1fr)';
+ tiles=names.map(name=>{const d=document.createElement('div');d.className='tile bad';const v=document.createElement('cam-view');v.mode=mode;v.media='video';v.pcConfig={bundlePolicy:'max-bundle',iceServers:[]};
+  if(test)v.visibilityCheck=false; // a hidden tab must not end the test
+  const s=document.createElement('span');s.textContent=name+' connecting';d.append(v,s);grid.append(d);d.onclick=()=>d.classList.toggle('full');
+  const t={name,d,v,s,t0:performance.now(),first:null,last:null,pc:null,lost:0,recv:0,frz:0,frzs:0};v.src=new URL('api/ws?src='+encodeURIComponent(name),location.href).href;
+  v.video.muted=true;v.video.controls=false;v.video.addEventListener('playing',()=>{t.first??=performance.now()-t.t0});return t})}
+async function tick(){const now=tiles;let mbps=0,ok=0,rtt=null,fmin=null,proc=0,dec=0;
+ for(const t of now){let r=null;const pc=t.v.pc;if(pc)for(const x of (await pc.getStats()).values()){if(x.type==='inbound-rtp'&&x.kind==='video')r=x;if(x.type==='candidate-pair'&&x.nominated&&x.currentRoundTripTime!=null)rtt=x.currentRoundTripTime*1000}
+  let k=0,fps=0;if(r){const l=t.pc===pc?t.last:null,d=f=>(r[f]||0)-(l?.[f]||0); // counters restart when a tile reconnects
+   if(l&&r.timestamp>l.timestamp){const s=(r.timestamp-l.timestamp)/1000;k=d('bytesReceived')*8/1e3/s;fps=d('framesDecoded')/s;proc+=d('totalProcessingDelay');dec+=d('framesDecoded')}
+   t.lost+=d('packetsLost');t.recv+=d('packetsReceived');t.frz+=d('freezeCount');t.frzs+=d('totalFreezesDuration');t.last=r;t.pc=pc}
+  const good=r?fps>1:!test&&t.v.video.readyState>2;ok+=good;mbps+=k/1e3;fmin=Math.min(fmin??99,fps);t.d.classList.toggle('bad',!good);
+  t.s.textContent=`${t.name}  ${good?`${fps.toFixed(0)} fps  ${k.toFixed(0)} kbps`:'no video'}${t.first?`  loaded in ${(t.first/1000).toFixed(1)} s`:''}`}
+ const all=f=>now.reduce((a,t)=>a+t[f],0),lost=all('lost'),recv=all('recv'),frz=all('frz'),slow=Math.max(0,...now.map(t=>t.first??0));
+ // delay_ms = network + buffering + decoding in this browser, without the camera itself
+ window.report={ok,total:now.length,mbps:+mbps.toFixed(2),fps_min:fmin&&+fmin.toFixed(1),rtt_ms:rtt&&Math.round(rtt),delay_ms:dec&&rtt!=null?Math.round(rtt/2+1000*proc/dec):null,lost,recv,freezes:frz,frozen_s:+all('frzs').toFixed(1),loaded:now.filter(t=>t.first).length,slowest_s:+(slow/1000).toFixed(2)};
+ sum.textContent=`${ok}/${now.length} playing · ${mbps.toFixed(1)} Mbps · ping ${rtt==null?'?':rtt.toFixed(0)} ms · loss ${recv?(100*lost/(lost+recv)).toFixed(2):'0'}% · freezes ${frz} · slowest tile ${(slow/1000).toFixed(1)} s`;return window.report}
+if(test)import('./test.js').then(m=>m.run({show,tick,tiles:()=>tiles})); // measured and controlled by run_test.mjs on the store PC
+else{show(names);setInterval(tick,2000);setInterval(()=>{clock.textContent=new Date().toISOString().slice(11,21)+' UTC'},50)}
+</script></body></html>
